@@ -1177,6 +1177,11 @@ const PROVIDER_HINTS = {
         url: 'Blank: https://ollama.com',
         key: 'Your ollama.com key (blank: OLLAMA_API_KEY)',
     },
+    freellmapi: {
+        model: 'Optional (uses any available model if blank)',
+        url: 'Blank: https://freellmapi.xyz/v1',
+        key: 'API key (optional)',
+    },
     lmstudio: {
         model: 'The model loaded in LM Studio',
         url: 'Blank: http://localhost:1234/v1',
