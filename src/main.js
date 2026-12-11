@@ -504,9 +504,9 @@ async function switchToSession(id) {
     closeSidebar();
 }
 
-async function createNewSession() {
+async function createNewSession(keepSidebarOpen = false) {
     await invoke('create_session', { title: null });
-    closeSidebar();
+    if (!keepSidebarOpen) closeSidebar();
 }
 
 /// The chat view only: JARVIS keeps the session, and running blocks still update.
@@ -1662,6 +1662,13 @@ function closePanels() {
 }
 
 // ── Slash commands (the TUI's, from commands.js) ───────────────────────────
+document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+        e.preventDefault();
+        createNewSession();
+    }
+});
+
 // A `where: 'app'` command runs here, in COMMAND_HANDLERS; a handler that
 // returns false passes the line on to JARVIS, as the TUI passes "/clear foo".
 // The others go to JARVIS as a message.
@@ -2278,7 +2285,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     swipeToClose(sessionSidebar, closeSidebar, -1);
     swipeToClose(permissionPanel, closePermissionPanel, 1);
     swipeToClose(workPanel, closeWorkPanel, 1);
-    newSessionBtn.addEventListener('click', createNewSession);
+    newSessionBtn.addEventListener('click', () => createNewSession(true));
     permissionsBtn.addEventListener('click', togglePermissionPanel);
     permissionBackdrop.addEventListener('click', closePermissionPanel);
     approveAllBtn.addEventListener('click', approveAllConfirmations);
