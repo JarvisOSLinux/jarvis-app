@@ -1213,6 +1213,71 @@ function showProviderHints() {
     const editing = cachedProviders.find((p) => p.name === editingProviderName);
     providerFormKey.placeholder = editing && hasKey(editing)
         ? 'A key is saved; type a new one to replace it (another host needs its own)'
+}
+
+function fetchModelsFromProvider() {
+    const url = providerFormUrl.value.trim();
+    const ptype = providerFormType.value;
+    const modelInput = providerFormModel;
+
+    if (!url) {
+        return showProviderFormError('Enter a URL first.');
+    }
+    if (!/^https?:\/\//i.test(url)) {
+        return showProviderFormError('URL must start with http:// or https://');
+    }
+
+    // Show loading state
+    const originalPlaceholder = modelInput.placeholder;
+    modelInput.placeholder = 'Fetching models…';
+    modelInput.disabled = true;
+    fetchModelsBtn.disabled = true;
+    fetchModelsBtn.textContent = 'Fetching…';
+
+    fetch('/.well-known/models', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url, ptype, apiKey: providerFormKey.value.trim() }),
+    })
+        .then((response) => {
+            if (!response.ok) {
+                throw new Error('Failed to fetch models');
+            }
+            return response.json();
+        })
+        .then((data) => {
+            if (data.models && Array.isArray(data.models)) {
+                modelInput.list = undefined;
+                // Set the models list on the input
+                const datalist = document.createElement('datalist');
+                datalist.id = 'provider-models-list';
+                data.models.forEach((m) => {
+                    const option = document.createElement('option');
+                    option.value = m;
+                    datalist.appendChild(option);
+                });
+                // Remove existing list if any
+                const existing = document.getElementById('provider-models-list');
+                if (existing) existing.remove();
+                modelInput.parentNode.appendChild(datalist);
+                modelInput.list = 'provider-models-list';
+                modelInput.placeholder = originalPlaceholder || 'e.g. nvidia/nemotron-3.5-lightning-30b-a3b';
+            } else {
+                modelInput.placeholder = 'No models available';
+            }
+        })
+        .catch((err) => {
+            console.error('Failed to fetch models:', err);
+            modelInput.placeholder = 'Failed to fetch models';
+        })
+        .finally(() => {
+            modelInput.disabled = false;
+            fetchModelsBtn.disabled = false;
+            fetchModelsBtn.textContent = 'Fetch Models';
+        });
+}
         : hints.key;
 }
 
@@ -1325,11 +1390,9 @@ function sendProviderChange(from, command, args, done = null) {
 }
 
 async function saveProviderForm() {
-    const model = providerFormModel.value.trim();
-    if (!model) return showProviderFormError('Model is required.');
-
     const ptype = providerFormType.value;
     if (!ptype) return showProviderFormError('Choose a type.');
+
     const apiKey = providerFormKey.value.trim();
     const typedUrl = providerFormUrl.value.trim();
     if (ptype === 'api' && !typedUrl) {
@@ -1340,6 +1403,26 @@ async function saveProviderForm() {
     }
     if (ptype === 'api' && !apiKey && !editingProviderName && !isLoopback(typedUrl)) {
         return showProviderFormError('A cloud provider needs its API key.');
+    }
+
+    let temperature = null;
+    const tempStr = providerFormTemperature.value.trim();
+    if (tempStr) {
+        temperature = Number(tempStr);
+        if (Number.isNaN(temperature) || temperature < 0 || temperature > 2) {
+            return showProviderFormError('Temperature must be a number between 0.0 and 2.0.');
+        }
+    }
+
+    const url = providerFormUrl.value.trim();
+    const name = providerFormName.value.trim();
+    const vision = providerFormVision.checked;
+
+    let model = providerFormModel.value.trim();
+    if (editingProviderName && !model) {
+        // When editing, model can be cleared (will remove it)
+    } else if (!model) {
+        return showProviderFormError('Model is required when adding a new provider.');
     }
 
     let temperature = null;
@@ -2310,6 +2393,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     settingsAddProviderBtn.addEventListener('click', () => openProviderForm(null));
     providerFormCancelBtn.addEventListener('click', closeProviderForm);
     providerFormSaveBtn.addEventListener('click', saveProviderForm);
+    fetchModelsBtn.addEventListener('click', fetchModelsFromProvider);
 
     settingsShutdownBtn.addEventListener('click', openShutdownModal);
     shutdownBackdrop.addEventListener('click', closeShutdownModal);
