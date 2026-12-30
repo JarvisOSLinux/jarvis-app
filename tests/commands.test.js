@@ -18,7 +18,7 @@ test('the catalog is the TUI one, in its order', () => {
     assert.deepEqual(NAMES, [
         '/help', '/?', '/export', '/clear', '/commands', '/quit', '/exit', '/status',
         '/providers', '/model', '/settings', '/setups', '/tasks', '/attach',
-        '/new', '/sessions', '/switch', '/rename', '/delete', '/context', '/stop',
+        '/new', '/sessions', '/switch', '/rename', '/delete', '/context', '/plan', '/stop',
     ]);
     for (const c of JARVIS_COMMANDS) {
         assert.ok(['app', 'daemon'].includes(c.where), c.name);
