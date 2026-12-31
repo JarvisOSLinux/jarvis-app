@@ -57,7 +57,7 @@ jobs:
       - name: JS tests
         run: |
           for f in src/*.js; do node --check "$f"; done
-          node --test tests/commands.test.js
+          node --test tests/
 
       # bundle.icon files are committed and generated procedurally. If they
       # drift from the script, the icons a release ships stop matching the
