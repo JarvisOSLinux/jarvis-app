@@ -1706,7 +1706,7 @@ function forgetPasswordRequests() {
 }
 
 function handleDisconnect(info) {
-    sessionEnded = !!info && info.code >= 4000 && info.code < 5000;
+    sessionEnded = !!info && window.JarvisTransport.endsSession(info.code);
     loseChangesInFlight();
     // Not answerable while offline; it opens again once the list returns.
     if (approvalShownId !== null) {

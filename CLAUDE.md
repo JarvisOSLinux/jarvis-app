@@ -48,7 +48,8 @@ src/                  One UI for this app and for `jarvis web` in a browser
 └── main.js           IPC event listeners, message rendering
 
 tests/
-├── commands.test.js  `node --test tests/` (CI runs all of them)
+├── commands.test.js  `node --test tests/*.test.js` (CI runs all of them)
+├── transport.test.js The browser transport against a stand-in WebSocket: which closes reconnect
 └── allow_for_chat.test.js  The browser's "Allow for this chat" message
 
 python/
@@ -136,6 +137,14 @@ phones over Tailscale: Project-JARVIS keeps a pinned copy in
 `jarvis/server/web/` (`scripts/sync-web-ui.sh` there copies it from a
 jarvis-app checkout and records the commit and file hashes, and a test fails
 on a hand edit). So a UI change is made here, once, and synced there.
+
+In a browser the page connects again after a dropped connection, waiting 1 s
+and doubling to 15 s, and after the gateway's 4010 (JARVIS is not running, did
+not answer, or closed the connection: a restart looks like that). The other
+4000-range codes end the session on purpose (refused, idle, unsafe settings):
+the page stops and says to reload. `JarvisTransport.endsSession(code)` is that
+rule, used by `main.js` too; before 2026-12-30 a 4010 also ended the session,
+so a page stayed "Offline" across every JARVIS restart.
 
 `transport.js` is the only difference between the two: inside Tauri it hands
 `invoke`/`listen` to `window.__TAURI__`; in a browser it maps the same
