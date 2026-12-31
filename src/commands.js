@@ -178,6 +178,68 @@ function maskKeys(text) {
     return text.replace(/(^|\s)(--key\s+)\S+/g, '$1$2••••');
 }
 
+
+/// Paired with the daemon's `model_list` reply (issue #45).
+///
+/// Lived in main.js as two booleans, and a lost or errored reply left the
+/// form on "Fetching…" forever: no timeout, and the daemon's own `error`
+/// field was never read. This is the whole state machine, kept DOM-free so
+/// node can test it and both the app and the browser page can share it.
+const FETCH_TIMEOUT_MS = 30000;
+
+class FetchModelsState {
+    constructor({ timeoutMs = FETCH_TIMEOUT_MS, onTimeout = () => {} } = {}) {
+        this.timeoutMs = timeoutMs;
+        this.onTimeout = onTimeout;
+        this.waiting = false;
+        this.timer = null;
+    }
+
+    begin() {
+        this.clearTimer();
+        this.waiting = true;
+        this.timer = setTimeout(() => {
+            if (!this.waiting) return;
+            this.waiting = false;
+            this.timer = null;
+            this.onTimeout();
+        }, this.timeoutMs);
+    }
+
+    /// The reply arrived. Returns `{models, error}` when this reply belongs to
+    /// a fetch in flight, or null for a stray reply (a second client's, or one
+    /// that came after the form closed) so the caller changes nothing.
+    settle(payload) {
+        if (!this.waiting) return null;
+        this.waiting = false;
+        this.clearTimer();
+        const models = (payload && payload.models) || [];
+        const error = (payload && payload.error) || '';
+        return { models: Array.isArray(models) ? models : [], error: error || '' };
+    }
+
+    /// The form closed or another fetch started: the next reply is not ours.
+    cancel() {
+        this.waiting = false;
+        this.clearTimer();
+    }
+
+    clearTimer() {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+    }
+}
+
+/// The model names in a `model_list` reply, whatever shape each entry has.
+function modelNames(models) {
+    const names = [];
+    for (const m of Array.isArray(models) ? models : []) {
+        const name = typeof m === 'string' ? m : (m && m.name);
+        if (name) names.push(name);
+    }
+    return names;
+}
+
 /// The commands whose name, usage or description mention every word of
 /// `query`, ignoring case.
 function searchCommands(commands, query) {
@@ -202,5 +264,8 @@ if (typeof module !== 'undefined') {
         hasKeyFlag,
         maskKeys,
         searchCommands,
+        FetchModelsState,
+        modelNames,
+        FETCH_TIMEOUT_MS,
     };
 }

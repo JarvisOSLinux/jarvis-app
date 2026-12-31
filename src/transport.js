@@ -67,6 +67,8 @@
         get_settings:               ()  => ({ type: 'get_settings' }),
         set_setting:                (a) => ({ type: 'set_setting', key: a.key, value: a.value }),
         list_providers:             ()  => ({ type: 'list_providers' }),
+        // What an Ollama server offers, for the provider form's model picker.
+        list_models:                (a) => ({ type: 'list_models', url: a.url, api_key: a.apiKey || null }),
         add_provider:               (a) => ({
             type: 'add_provider', ptype: a.ptype, model: a.model, name: a.name,
             url: a.url, api_key: a.apiKey, temperature: a.temperature, vision: a.vision,
@@ -142,6 +144,7 @@
         case 'config_updated':       return emit('ipc-config-updated', { key: msg.key, value: msg.value });
         case 'config_error':         return emit('ipc-config-error', { key: msg.key, message: msg.message || '' });
         case 'provider_list':        return emit('ipc-provider-list', msg.providers || []);
+        case 'model_list':           return emit('ipc-model-list', msg);
         case 'provider_error':       return emit('ipc-provider-error', msg.message || '');
         case 'error':                return emit('ipc-error', msg.message);
         case 'gateway':              return emit('ipc-gateway', msg);

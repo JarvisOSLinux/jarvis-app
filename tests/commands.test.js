@@ -143,3 +143,86 @@ test('help finds the commands that mention every word', () => {
     assert.deepEqual(searchCommands(JARVIS_COMMANDS, 'no such words'), []);
     assert.equal(searchCommands(JARVIS_COMMANDS, '').length, JARVIS_COMMANDS.length);
 });
+
+// ── Fetch Models (issue #45) ────────────────────────────────────────────────
+const {
+    FetchModelsState, modelNames, FETCH_TIMEOUT_MS,
+} = require('../src/commands.js');
+
+test('a fetch that never answers times out instead of spinning forever', async () => {
+    let fired = 0;
+    const st = new FetchModelsState({ timeoutMs: 20, onTimeout: () => { fired += 1; } });
+
+    st.begin();
+    assert.equal(st.waiting, true);
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(fired, 1);
+    assert.equal(st.waiting, false);
+});
+
+test('a reply settles the fetch and hands back models and error', () => {
+    const st = new FetchModelsState({ timeoutMs: 1000 });
+    st.begin();
+
+    const out = st.settle({ models: [{ name: 'a' }], error: '' });
+
+    assert.deepEqual(out, { models: [{ name: 'a' }], error: '' });
+    assert.equal(st.waiting, false);
+});
+
+test('the daemon’s error field is handed back, not swallowed', () => {
+    const st = new FetchModelsState({ timeoutMs: 1000 });
+    st.begin();
+
+    const out = st.settle({ models: [], error: 'connection refused' });
+
+    assert.equal(out.error, 'connection refused');
+});
+
+test('a reply that is not ours changes nothing', () => {
+    const st = new FetchModelsState({ timeoutMs: 1000 });
+
+    assert.equal(st.settle({ models: [{ name: 'x' }] }), null);
+});
+
+test('closing the form makes the next reply a stray one', () => {
+    const st = new FetchModelsState({ timeoutMs: 1000 });
+    st.begin();
+    st.cancel();
+
+    assert.equal(st.settle({ models: [{ name: 'x' }] }), null);
+    assert.equal(st.waiting, false);
+});
+
+test('starting a second fetch drops the first reply', () => {
+    const st = new FetchModelsState({ timeoutMs: 1000 });
+    st.begin();
+    st.begin();
+
+    assert.ok(st.settle({ models: [{ name: 'x' }] }));
+    assert.equal(st.settle({ models: [{ name: 'y' }] }), null);
+});
+
+test('a timeout that fires after a reply changes nothing', async () => {
+    let fired = 0;
+    const st = new FetchModelsState({ timeoutMs: 20, onTimeout: () => { fired += 1; } });
+    st.begin();
+    st.settle({ models: [{ name: 'a' }] });
+
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(fired, 0);
+});
+
+test('model names come out of objects, strings and junk', () => {
+    assert.deepEqual(
+        modelNames([{ name: 'a' }, 'b', {}, null, { size: 1 }]),
+        ['a', 'b'],
+    );
+    assert.deepEqual(modelNames('not a list'), []);
+});
+
+test('the timeout is the documented 30 seconds', () => {
+    assert.equal(FETCH_TIMEOUT_MS, 30000);
+});

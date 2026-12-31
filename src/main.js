@@ -108,8 +108,9 @@ const fetchModelsBtn          = document.getElementById('fetch-models-btn');
 let cachedProviders = [];
 let editingProviderName = null;
 // The Fetch Models reply is a broadcast; only the request that started it
-// should finish its form.
-let fetchModelsWaiting = false;
+// should finish its form, and one that never comes must not leave the form
+// on "Fetching…" (issue #45).
+const fetchModels = new FetchModelsState({ onTimeout: finishFetchModelsTimeout });
 
 const widgetList = document.getElementById('widget-list');
 
@@ -1222,7 +1223,6 @@ function showProviderHints() {
 
 function fetchModelsFromProvider() {
     const url = providerFormUrl.value.trim();
-    const ptype = providerFormType.value;
 
     if (!url) {
         return showProviderFormError('Enter a URL first.');
@@ -1230,10 +1230,18 @@ function fetchModelsFromProvider() {
     if (!/^https?:\/\//i.test(url)) {
         return showProviderFormError('URL must start with http:// or https://');
     }
+    // The provider picker speaks Ollama's API; an OpenAI-style base would be
+    // asked for /api/tags and time out, so say so before waiting (issue #45).
+    if (providerFormType.value === 'api') {
+        return showProviderFormError(
+            'Fetch Models works for Ollama and Ollama Cloud addresses. '
+            + 'For an API provider, type the model name directly.');
+    }
 
-    // The daemon answers with model_list -> ipc-model-list; fetchModelsWaiting
-    // pairs that reply with this request (see the listener in main()).
-    fetchModelsWaiting = true;
+    // The daemon answers with model_list -> ipc-model-list; the state pairs
+    // that reply with this request and resets the form on a timeout.
+    finishFetchModelsReset();
+    fetchModels.begin();
     providerFormModel.placeholder = 'Fetching models\u2026';
     providerFormModel.disabled = true;
     fetchModelsBtn.disabled = true;
@@ -1242,28 +1250,48 @@ function fetchModelsFromProvider() {
     invoke('list_models', { url, apiKey: providerFormKey.value.trim() || null });
 }
 
-function finishFetchModels(models) {
-    if (!fetchModelsWaiting) return;
-    fetchModelsWaiting = false;
+function finishFetchModelsReset() {
     providerFormModel.disabled = false;
     fetchModelsBtn.disabled = false;
     fetchModelsBtn.textContent = 'Fetch Models';
+}
 
+function finishFetchModels(payload) {
+    const result = fetchModels.settle(payload);
+    if (result === null) return; // a stray reply, not this form's
+    finishFetchModelsReset();
+
+    if (result.error) {
+        providerFormModel.placeholder =
+            PROVIDER_HINTS[providerFormType.value]?.model || 'Pick a model';
+        return showProviderFormError(`Could not fetch models: ${result.error}`);
+    }
+    const names = modelNames(result.models);
     const list = document.getElementById('provider-models-list');
     while (list.firstChild) list.removeChild(list.firstChild);
-    if (!Array.isArray(models) || !models.length) {
+    if (!names.length) {
         providerFormModel.placeholder = 'No models available';
-        return;
+        return showProviderFormError(
+            'The provider answered, but listed no models. Check the key and that '
+            + 'the address is an Ollama server.');
     }
-    for (const m of models) {
-        const name = typeof m === 'string' ? m : (m && m.name);
-        if (!name) continue;
+    for (const name of names) {
         const option = document.createElement('option');
         option.value = name;
         list.appendChild(option);
     }
     providerFormModel.placeholder = PROVIDER_HINTS[providerFormType.value]?.model
         || 'Pick a model';
+    clearProviderFormError();
+}
+
+function finishFetchModelsTimeout() {
+    finishFetchModelsReset();
+    providerFormModel.placeholder =
+        PROVIDER_HINTS[providerFormType.value]?.model || 'Pick a model';
+    showProviderFormError(
+        'Fetch Models got no answer after 30 seconds. Check the URL and key, and '
+        + 'that the provider is reachable from this computer.');
 }
 
 function buildProviderItem(p, index) {
@@ -1323,6 +1351,8 @@ function renderProviderList(providers) {
 }
 
 function openProviderForm(existing) {
+    fetchModels.cancel();
+    finishFetchModelsReset();
     editingProviderName = existing ? existing.name : null;
     clearProviderFormError();
     providerFormType.value = existing?.type || '';
@@ -1339,6 +1369,8 @@ function openProviderForm(existing) {
 }
 
 function closeProviderForm() {
+    fetchModels.cancel();
+    finishFetchModelsReset();
     editingProviderName = null;
     providerFormKey.value = '';
     if (pendingProvider === 'form') pendingProvider = 'list'; // its error has nowhere to show now
@@ -2468,7 +2500,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else showChangeError(e.payload);
         pendingProvider = null;
     });
-    await listen('ipc-model-list', (e) => finishFetchModels((e.payload || {}).models));
+    await listen('ipc-model-list', (e) => finishFetchModels(e.payload || {}));
     await listen('ipc-client-list', (e) => renderShutdownClientList(e.payload));
     await listen('ipc-password-request', (e) => onPasswordRequest(e.payload));
     await listen('ipc-password-done', (e) => onPasswordDone(e.payload));
