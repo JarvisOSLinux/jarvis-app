@@ -235,6 +235,11 @@ pub enum IpcCommand {
     ApproveConfirmation {
         id: String,
     },
+    /// Approve, and allow the card's calls for the rest of the chat
+    /// (Project-JARVIS#353); the daemon grants it only where the card offers it.
+    AllowConfirmationForChat {
+        id: String,
+    },
     DenyConfirmation {
         id: String,
     },
@@ -403,6 +408,12 @@ impl IpcClient {
 
     pub fn approve_confirmation(&self, id: String) {
         let _ = self.command_tx.send(IpcCommand::ApproveConfirmation { id });
+    }
+
+    pub fn allow_confirmation_for_chat(&self, id: String) {
+        let _ = self
+            .command_tx
+            .send(IpcCommand::AllowConfirmationForChat { id });
     }
 
     pub fn deny_confirmation(&self, id: String) {
@@ -725,6 +736,13 @@ fn run_connected(
                 let msg = format!(
                     "{}\n",
                     serde_json::json!({"type":"approve_confirmation","id":id})
+                );
+                let _ = write_stream.write_all(msg.as_bytes());
+            }
+            Ok(IpcCommand::AllowConfirmationForChat { id }) => {
+                let msg = format!(
+                    "{}\n",
+                    serde_json::json!({"type":"approve_confirmation","id":id,"for_chat":true})
                 );
                 let _ = write_stream.write_all(msg.as_bytes());
             }
@@ -1660,6 +1678,12 @@ mod tests {
         assert_eq!(
             read_line(&mut reader),
             serde_json::json!({"type": "deny_confirmation", "id": "req2"})
+        );
+
+        client.allow_confirmation_for_chat("req3".into());
+        assert_eq!(
+            read_line(&mut reader),
+            serde_json::json!({"type": "approve_confirmation", "id": "req3", "for_chat": true})
         );
 
         // Per-task approve (#187): the daemon denies the unlisted items, so the
