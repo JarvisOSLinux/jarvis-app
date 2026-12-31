@@ -51,6 +51,8 @@
         delete_session:             (a) => ({ type: 'delete_session', id: a.id }),
         list_confirmations:         ()  => ({ type: 'list_confirmations' }),
         approve_confirmation:       (a) => ({ type: 'approve_confirmation', id: a.id }),
+        // Project-JARVIS#353: approve, and allow the card's calls for the chat.
+        allow_confirmation_for_chat: (a) => ({ type: 'approve_confirmation', id: a.id, for_chat: true }),
         deny_confirmation:          (a) => ({ type: 'deny_confirmation', id: a.id }),
         partial_approve_confirmation: (a) => ({
             type: 'partial_approve_confirmation', id: a.id, approved_indices: a.approvedIndices,

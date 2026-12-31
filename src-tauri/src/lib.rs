@@ -480,6 +480,13 @@ fn approve_confirmation(id: String, state: State<AppState>) {
     state.ipc.lock().unwrap().approve_confirmation(id);
 }
 
+/// Approve, and allow the card's calls for the rest of the chat
+/// (Project-JARVIS#353).
+#[tauri::command]
+fn allow_confirmation_for_chat(id: String, state: State<AppState>) {
+    state.ipc.lock().unwrap().allow_confirmation_for_chat(id);
+}
+
 #[tauri::command]
 fn deny_confirmation(id: String, state: State<AppState>) {
     state.ipc.lock().unwrap().deny_confirmation(id);
@@ -944,6 +951,7 @@ pub fn run() {
             get_status,
             list_confirmations,
             approve_confirmation,
+            allow_confirmation_for_chat,
             deny_confirmation,
             partial_approve_confirmation,
             approve_all_confirmations,

@@ -48,7 +48,8 @@ src/                  One UI for this app and for `jarvis web` in a browser
 └── main.js           IPC event listeners, message rendering
 
 tests/
-└── commands.test.js  `node --test tests/commands.test.js` (CI runs it)
+├── commands.test.js  `node --test tests/` (CI runs all of them)
+└── allow_for_chat.test.js  The browser's "Allow for this chat" message
 
 python/
 ├── ipc_server.py          Async Unix socket server (daemon side)
@@ -198,6 +199,19 @@ A typed app command (`where: 'app'`) whose `needs` the page lacks
 (`can-approve`, `can-manage`) is answered on the page ("/status is not
 available to a guest.") instead of opening a panel the gateway would refuse.
 Commands run while a file uploads; only a message waits for it.
+
+### Allow for this chat (Project-JARVIS#353)
+
+A card JARVIS marks `allow_for_chat: true` (every call on it ELEVATED, in
+`smart` mode, in a known chat; never a shell command, typing into a job or a
+delete) gets a third button, "Allow for this chat", on the panel's card and in
+the pop-up, which share `buildPermissionItem`. It sends `approve_confirmation
+{id, for_chat: true}` (`allow_confirmation_for_chat`; the Tauri command and the
+browser mapping in `transport.js`), which approves the card and lets JARVIS run
+the same tools in that chat without a card until the chat is left, deleted or
+stopped, or JARVIS restarts. On a batch it allows the whole card, so it is
+enabled only while every task is checked. `tests/allow_for_chat.test.js` checks
+the browser's message; `ipc.rs`'s socket test the Tauri side's.
 
 ### Permission requests pop up
 
@@ -415,6 +429,7 @@ and appearance-override controls.
 | `approve_confirmation`          | `ipc-confirm` `{id, tool_names}` |
 | `deny_confirmation`             | `ipc-confirmation-list` `[{id, tool_names, created_at}]` |
 | `approve_all_confirmations(ids)` |                         |
+| `allow_confirmation_for_chat(id)` (`approve_confirmation` with `for_chat: true`) | |
 | `get_settings`                  | `ipc-settings` `[{key, label, section, kind, value, options?, min?, max?, hint?}]` |
 | `set_setting(key, value)`       | `ipc-config-updated` `{key, value}` |
 |                                 | `ipc-config-error` `{key, message}` |
